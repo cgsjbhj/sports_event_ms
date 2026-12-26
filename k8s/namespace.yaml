@@ -1,0 +1,6 @@
+# 本项目在 k3s 里的独立命名空间。数据库及应用（后续阶段）都部署在这里，
+# 与同一集群里其他项目的命名空间相互隔离。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sports-event-ms

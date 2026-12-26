@@ -1,0 +1,11 @@
+# 后端运行依赖（版本经 pip 解析后固定，Python 3.12）
+Django==5.2.20
+djangorestframework==3.18.3
+djangorestframework-simplejwt==5.5.1
+mysqlclient==2.3.2
+python-dotenv==1.2.5
+# 以下为上面各项的间接依赖
+PyJWT==2.15.1
+asgiref==3.14.0
+sqlparse==0.6.1
+tzdata==2026.6

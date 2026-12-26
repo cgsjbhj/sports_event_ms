@@ -1,0 +1,8 @@
+# Ruff：后端的静态检查与格式化。只管应用代码；doc/ 下的文档生成器与迁移文件不在范围内
+line-length = 100
+target-version = "py312"
+include = ["manage.py", "sports_event_ms/**/*.py", "apps/**/*.py", "scripts/**/*.py"]
+exclude = ["*/migrations/*"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]

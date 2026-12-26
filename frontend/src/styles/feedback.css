@@ -1,0 +1,68 @@
+/* 原型（theme.css / shell.css）里没有的反馈类样式：字段级校验提示、加载 / 空状态、
+   分页、对话框、toast。只用 theme.css 已有的令牌，不新增文字与背景的颜色值，
+   原型中已按 WCAG 核算过的对比度不受影响。 */
+
+/* ---------- 危险操作的文字按钮（禁用、删除）：原型里用到了 .btn-link.danger，但没有写出样式 ---------- */
+.btn-link.danger{color:var(--critical-text)}
+.btn-link.danger:hover{color:var(--critical-text)}
+
+/* ---------- 表单反馈 ---------- */
+.field-error{margin:0;font-size:12px;color:var(--critical-text)}
+.field-hint{margin:0;font-size:12px;color:var(--muted)}
+.input[aria-invalid="true"],.select[aria-invalid="true"]{border-color:var(--critical)}
+.input[readonly]{background:var(--surface-2);color:var(--ink-2);cursor:default}
+.form-alert{margin:0 0 16px;padding:10px 14px;border-radius:var(--r-ctl);background:color-mix(in srgb,var(--critical) 10%,var(--surface));color:var(--critical-text);font-size:13px;line-height:1.5}
+.form-alert ul{margin:0;padding:0;list-style:none}
+.form-alert li+li{margin-top:2px}
+/* 单列表单（登录、注册卡片） */
+.form-grid-1{grid-template-columns:1fr}
+
+/* ---------- 状态块：加载 / 空 / 出错 ---------- */
+.state{display:flex;flex-direction:column;align-items:center;gap:10px;padding:40px 16px;text-align:center;color:var(--muted);font-size:13px}
+.state .ico{width:28px;height:28px;color:var(--brand);stroke-width:1.6}
+.state-title{font-size:14px;font-weight:600;color:var(--ink-2)}
+.spinner{width:22px;height:22px;border:2px solid var(--border);border-top-color:var(--brand);border-radius:50%;animation:spin .8s linear infinite}
+.spinner-sm{width:14px;height:14px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spinner{animation-duration:2s}}
+/* 列表重新加载时保留旧数据并淡化，禁止点击 */
+.table-wrap[aria-busy="true"]{opacity:.6;pointer-events:none}
+
+/* ---------- 表格补充：分组行、居中列、勾选框 ---------- */
+.tbl tr.group th{background:var(--surface);color:var(--muted);font-size:12px;padding-top:14px}
+.tbl th.center,.tbl td.center{text-align:center;width:110px}
+.check-input{width:16px;height:16px;margin:0;accent-color:var(--brand);cursor:pointer;vertical-align:middle}
+
+/* ---------- 分页（与 .count 同一行）---------- */
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.pager-btns{display:flex;align-items:center;gap:4px}
+.pager-btn{min-width:28px;height:28px;padding:0 8px;border:1px solid transparent;border-radius:var(--r-ctl);background:none;color:var(--ink-2);font:inherit;font-size:12px;cursor:pointer}
+.pager-btn:hover:not(:disabled):not(.on){border-color:var(--border);background:var(--surface-2);color:var(--ink)}
+.pager-btn.on{background:var(--btn-bg);color:var(--btn-ink);cursor:default}
+.pager-btn:disabled{opacity:.45;cursor:not-allowed}
+.pager-ellipsis{padding:0 4px;color:var(--muted)}
+
+/* ---------- 对话框 ---------- */
+.overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:color-mix(in srgb,var(--ink) 45%,transparent)}
+.dialog{display:flex;flex-direction:column;width:100%;max-width:520px;max-height:calc(100vh - 48px);background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:var(--shadow);color:var(--ink)}
+.dialog-sm{max-width:400px}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border)}
+.dialog-title{font-size:15px;font-weight:600}
+.dialog-body{padding:18px;overflow:auto}
+.dialog-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border)}
+.dialog-enter-active,.dialog-leave-active{transition:opacity .15s ease}
+.dialog-enter-active .dialog,.dialog-leave-active .dialog{transition:transform .15s ease}
+.dialog-enter-from,.dialog-leave-to{opacity:0}
+.dialog-enter-from .dialog,.dialog-leave-to .dialog{transform:translateY(8px)}
+@media (prefers-reduced-motion:reduce){.dialog-enter-active,.dialog-leave-active,.dialog-enter-active .dialog,.dialog-leave-active .dialog{transition:none}}
+
+/* ---------- toast ---------- */
+.toasts{position:fixed;right:20px;bottom:20px;z-index:120;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 40px));pointer-events:none}
+.toast{display:flex;align-items:flex-start;gap:10px;padding:10px 8px 10px 14px;background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--brand);border-radius:var(--r-ctl);box-shadow:var(--shadow);color:var(--ink);font-size:13px;pointer-events:auto}
+.toast-success{border-left-color:var(--good)}
+.toast-error{border-left-color:var(--critical)}
+.toast-text{flex:1;min-width:0;line-height:1.5;overflow-wrap:anywhere}
+.toast .icon-btn{width:28px;height:28px}
+.toast-enter-active,.toast-leave-active{transition:opacity .2s ease,transform .2s ease}
+.toast-enter-from,.toast-leave-to{opacity:0;transform:translateY(8px)}
+.toast-move{transition:transform .2s ease}

@@ -1,0 +1,136 @@
+# 本项目的 MySQL 8.0：单副本，数据落在 PVC，只提供集群内访问（ClusterIP），不对公网开放 3306。
+# 密码来自 Secret mysql-auth，由 scripts/create_mysql_secret.py 生成，不要写进本文件。
+# 部署步骤见本目录的 README.md。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mysql-config
+  namespace: sports-event-ms
+data:
+  # 节点只有 3.6 GB 内存，且上面还跑着其他服务，按小内存占用配置
+  zz-small.cnf: |
+    [mysqld]
+    performance_schema = OFF
+    innodb_buffer_pool_size = 128M
+    innodb_log_buffer_size = 8M
+    innodb_redo_log_capacity = 64M
+    max_connections = 50
+    table_definition_cache = 400
+    table_open_cache = 200
+    tmp_table_size = 16M
+    max_heap_table_size = 16M
+    key_buffer_size = 8M
+    character-set-server = utf8mb4
+    collation-server = utf8mb4_0900_ai_ci
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mysql-data
+  namespace: sports-event-ms
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mysql
+  namespace: sports-event-ms
+spec:
+  replicas: 1
+  strategy:
+    # 数据目录的 PVC 同时只能挂给一个 Pod，更新时先停旧 Pod 再起新 Pod
+    type: Recreate
+  selector:
+    matchLabels:
+      app: mysql
+  template:
+    metadata:
+      labels:
+        app: mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0.46
+          ports:
+            - containerPort: 3306
+          env:
+            # 镜像只在数据目录为空的第一次启动时读取下面四项：
+            # 设置 root 密码，并建出本项目的库与只授权本库的账号（产品方案 3.5 节）
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-auth
+                  key: root-password
+            - name: MYSQL_DATABASE
+              value: sports_event_ms
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-auth
+                  key: app-user
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-auth
+                  key: app-password
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: config
+              mountPath: /etc/mysql/conf.d
+            - name: tmp
+              mountPath: /tmp
+          # 初始化阶段镜像会先起一个只走 socket 的临时进程，TCP 探测连不上，所以就绪以这里的探测为准
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -h 127.0.0.1 -u root --silent
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mysql-data
+        - name: config
+          configMap:
+            name: mysql-config
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: sports-event-ms
+spec:
+  type: ClusterIP
+  selector:
+    app: mysql
+  ports:
+    - port: 3306
+      targetPort: 3306

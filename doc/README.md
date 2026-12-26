@@ -1,6 +1,6 @@
 # doc/：产品方案与页面原型
 
-本项目是毕业设计《体育赛事管理系统的设计与实现》，技术栈 Django + Vue + MySQL。本目录放文档以及文档的生成器；应用代码尚未建立，建立后放在项目根下的其他目录。
+本项目是毕业设计《体育赛事管理系统的设计与实现》，技术栈 Django + Vue + MySQL。本目录放文档以及文档的生成器；应用代码在项目根下的其他目录（后端 `apps/`、`sports_event_ms/`，前端 `frontend/`），约定见项目根的 `CLAUDE.md`。
 
 产品方案的功能范围以任务书和开题报告为准。这两份依据材料是原始文档，没有随本次迁移移动，仍在迁移前的文档文件夹里。
 
@@ -17,8 +17,13 @@
 
 ```
 sports_event_ms/               项目根
-├── README.md                  项目简介
 ├── CLAUDE.md                  项目约定、实施依据与开发顺序
+├── manage.py                  后端入口；requirements.txt 后端依赖；ruff.toml 静态检查配置
+├── apps/                      后端各模块应用：accounts/（用户权限）、common/（公共部分）
+├── sports_event_ms/           后端项目配置：settings、urls、wsgi
+├── frontend/                  前端工程（Vue 3 + Vite）
+├── k8s/                       线上数据库的部署清单与说明
+├── scripts/                   数据库隧道、首次部署生成密码等脚本
 ├── doc/                       文档与文档生成器（本目录）
 │   ├── README.md              本说明
 │   ├── 产品方案-….docx / .pdf
