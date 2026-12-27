@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.models import Permission, Role, User
 from apps.accounts.permissions import RolePermission, require_permission
@@ -27,22 +27,10 @@ from apps.accounts.serializers import (
 from apps.accounts.services import AccountService
 from apps.accounts.tokens import AccessToken
 from apps.common.responses import OkResponse
-from apps.common.views import BaseAPIView
+from apps.common.views import BaseAPIView, PublicAPIView
 
 
-class _PublicView(BaseAPIView):
-    """公开接口：不需要登录，也不解析 Token"""
-
-    authentication_classes = []
-    permission_classes = [AllowAny]
-
-    def get_authenticate_header(self, request):
-        """DRF 只在拿得到认证头时才保留 401，否则改成 403。
-        登录失败要按方案返回 401，所以这里直接给出认证头。"""
-        return 'Bearer realm="api"'
-
-
-class RegisterView(_PublicView):
+class RegisterView(PublicAPIView):
     """POST /auth/register 运动员注册（F-01）"""
 
     serializer_class = RegisterSerializer
@@ -56,7 +44,7 @@ class RegisterView(_PublicView):
         return OkResponse(UserSerializer(user).data, status=201)
 
 
-class LoginView(_PublicView):
+class LoginView(PublicAPIView):
     """POST /auth/login 登录（F-02），返回 Token 与用户（含角色和权限）"""
 
     serializer_class = LoginSerializer

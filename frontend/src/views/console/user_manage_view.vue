@@ -70,13 +70,13 @@ async function load() {
     const { data } = await userApi.list(params)
     list.value = data.results
     count.value = data.count
-    // 当前页超出范围（如删除了末页唯一一条）时回到最后一页
-    const lastPage = Math.max(1, Math.ceil(data.count / PAGE_SIZE))
-    if (page.value > lastPage) {
-      page.value = lastPage
-      await load()
-    }
   } catch (error) {
+    // 删掉末页唯一一条后当前页已经不存在，接口返回 404：回到第一页重新取，否则会一直停在「加载失败」
+    if (error.status === 404 && page.value > 1) {
+      page.value = 1
+      await load()
+      return
+    }
     list.value = []
     count.value = 0
     loadError.value = error.message

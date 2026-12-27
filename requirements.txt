@@ -4,8 +4,11 @@ djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
 mysqlclient==2.3.2
 python-dotenv==1.2.5
+# 导出报名表等 Excel 文件用（产品方案 3.1 节）
+openpyxl==3.1.5
 # 以下为上面各项的间接依赖
 PyJWT==2.15.1
 asgiref==3.14.0
 sqlparse==0.6.1
 tzdata==2026.6
+et-xmlfile==2.0.0

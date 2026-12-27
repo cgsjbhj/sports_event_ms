@@ -1,7 +1,6 @@
 """认证、用户、角色与权限的路由。挂载在 /api/v1/ 下，路径不带末尾斜杠（与产品方案 6.2 节一致）。"""
 
 from django.urls import include, path
-from rest_framework.routers import SimpleRouter
 
 from apps.accounts.views import (
     LoginView,
@@ -13,16 +12,10 @@ from apps.accounts.views import (
     RolePermissionView,
     UserViewSet,
 )
+from apps.common.routers import build_router
 
-router = SimpleRouter(trailing_slash=False)
-# 路由器默认给 /users/{id} 配了 GET、PUT、PATCH、DELETE 四个方法，而方案 6.2 只定义了
-# PUT 与 DELETE。把多余的两个从本路由器的详情路由上去掉，访问它们时返回 404。
-_detail_route = router.routes[2]
-router.routes = [
-    *router.routes[:2],
-    _detail_route._replace(mapping={"put": "update", "delete": "destroy"}),
-    *router.routes[3:],
-]
+# 方案 6.2 只给 /users/{id} 定义了 PUT 与 DELETE，详情路由只保留这两个方法
+router = build_router({"put": "update", "delete": "destroy"})
 router.register("users", UserViewSet, basename="users")
 
 urlpatterns = [

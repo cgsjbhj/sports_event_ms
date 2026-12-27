@@ -10,7 +10,10 @@
 set -euo pipefail
 
 LOCAL_PORT="${DB_TUNNEL_LOCAL_PORT:-3307}"
-REMOTE_PORT=3306
+# 服务器一侧的监听端口。上一次的隧道没有正常断开时，残留的 kubectl 会继续占着默认端口
+# （报错「Unable to listen on port 3306」）。这时可以换一个端口，或登录服务器结束残留的进程：
+#   DB_TUNNEL_REMOTE_PORT=13306 bash scripts/db_tunnel.sh
+REMOTE_PORT="${DB_TUNNEL_REMOTE_PORT:-3306}"
 NAMESPACE=sports-event-ms
 
 echo "数据库隧道：本机 127.0.0.1:${LOCAL_PORT} -> ${NAMESPACE}/svc/mysql:${REMOTE_PORT}（Ctrl+C 断开）"

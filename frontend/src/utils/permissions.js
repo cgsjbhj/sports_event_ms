@@ -2,4 +2,8 @@
 export const PERMISSION = Object.freeze({
   USER_MANAGE: 'user.manage',
   ROLE_MANAGE: 'role.manage',
+  EVENT_MANAGE: 'event.manage',
+  REGISTRATION_SUBMIT: 'registration.submit',
+  REGISTRATION_REVIEW: 'registration.review',
+  EXPORT_DATA: 'export.data',
 })

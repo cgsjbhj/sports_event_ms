@@ -53,8 +53,10 @@ function handleUnauthorized(config, message) {
 }
 
 service.interceptors.response.use(
-  // 成功：code === 0 时返回整个响应体，调用方自己取 data
+  // 成功：code === 0 时返回整个响应体，调用方自己取 data。
+  // 取文件的请求（responseType 为 blob）没有统一响应体，原样返回 axios 的响应，带 headers
   (response) => {
+    if (response.config.responseType === 'blob') return response
     const body = response.data
     if (body && typeof body === 'object' && body.code === 0) return body
     return Promise.reject(
@@ -64,14 +66,20 @@ service.interceptors.response.use(
     )
   },
   // 失败：HTTP 状态码与响应体里的 code 一致
-  (error) => {
+  async (error) => {
     if (axios.isCancel(error)) return Promise.reject(error)
     if (!error.response) {
+      if (!axios.isAxiosError(error)) {
+        // 请求还没发出去就出了错（如请求数据无法序列化），是程序问题：把原始错误留在控制台便于排查
+        console.error(error)
+      }
       const message = error.code === 'ECONNABORTED' ? '请求超时，请稍后重试' : '网络连接失败，请检查网络后重试'
       toast.error(message)
       return Promise.reject(new ApiError(0, message, null, { network: true }))
     }
-    const { status, data: body } = error.response
+    const { status } = error.response
+    // 取文件的请求出错时，统一的错误响应体被包成了 Blob，先读成对象
+    const body = await readErrorBody(error.response.data)
     const hasBody = body && typeof body === 'object'
     const apiError = new ApiError(
       hasBody ? (body.code ?? status) : status,
@@ -83,5 +91,15 @@ service.interceptors.response.use(
     return Promise.reject(apiError)
   },
 )
+
+// 取文件（responseType 为 blob）的请求出错时，响应体是 Blob 包着的统一响应体，读回对象才能取到提示
+async function readErrorBody(data) {
+  if (!(data instanceof Blob) || !data.type.includes('json')) return data
+  try {
+    return JSON.parse(await data.text())
+  } catch {
+    return null
+  }
+}
 
 export default service

@@ -6,6 +6,9 @@
 .btn-link.danger{color:var(--critical-text)}
 .btn-link.danger:hover{color:var(--critical-text)}
 
+/* ---------- 下边距：页面里用到了 .mb16，theme.css 只定义到 .mb12 ---------- */
+.mb16{margin-bottom:16px}
+
 /* ---------- 表单反馈 ---------- */
 .field-error{margin:0;font-size:12px;color:var(--critical-text)}
 .field-hint{margin:0;font-size:12px;color:var(--muted)}

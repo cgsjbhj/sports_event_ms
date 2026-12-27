@@ -99,13 +99,17 @@ class AccountService:
 
     @staticmethod
     def delete(actor, target):
-        """删除账号（F-04）。管理员不能删除自己；已有业务数据的账号在后续模块中补充限制，改为禁用"""
+        """删除账号（F-04）。管理员不能删除自己；名下已有业务数据（报名、创建的赛事等）的账号不能删除，
+        以免连带删掉业务记录，这时应改为禁用"""
         if target.role.code == Role.FIXED_CODE and not AccountService._is_admin(actor):
             raise AccountService._admin_only("管理员账号只能由管理员删除", user_id=target.pk)
         if target.pk == actor.pk:
             raise BusinessError(
                 "不能删除自己的账号", {"user_id": target.pk, "reason": "不能删除自己的账号"}
             )
+        linked = AccountService._linked_data(target)
+        if linked:
+            raise BusinessError(linked, {"user_id": target.pk, "reason": linked})
         target.delete()
 
     @staticmethod
@@ -166,6 +170,30 @@ class AccountService:
     def _admin_only(message, **data):
         """别的角色即使被授予「用户账号管理」，也不能借此染指管理员账号，否则等于把自己升成管理员"""
         return BusinessError(message, {**data, "reason": message})
+
+    @staticmethod
+    def _linked_data(target):
+        """该账号名下的业务数据；没有时返回空串。
+
+        遍历本项目各业务模块（apps/ 下 accounts 以外的应用）里所有指向用户表的外键与多对多关系，
+        所以后续模块新增的关联（如赛程的裁判、公告的发布人）不必再改这里。
+        第三方应用的关联不算业务数据：例如登录令牌记录，每个登录过的账号都有，删除账号时会随之清理，
+        不应因此拦住删除。
+        """
+        counts = {}
+        for relation in User._meta.related_objects:
+            model = relation.related_model
+            if model.__module__.partition(".")[0] != "apps" or model._meta.app_label == "accounts":
+                continue
+            count = model.objects.filter(**{relation.field.name: target}).count()
+            if count:
+                name = model._meta.verbose_name
+                counts[name] = counts.get(name, 0) + count
+        if not counts:
+            return ""
+        # 按名称排序，提示的先后不随模型加载顺序变化
+        detail = "、".join(f"{count} 条{name}" for name, count in sorted(counts.items()))
+        return f"该账号名下有 {detail}，不能删除；如需限制其使用，请改为禁用"
 
     @staticmethod
     def _role(code):

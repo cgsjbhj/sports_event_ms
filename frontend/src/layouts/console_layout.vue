@@ -27,6 +27,13 @@ const HOME = {
 // 功能菜单不分角色：哪个角色拥有对应权限，就给哪个角色显示。本阶段只列已实现的页面
 const GROUPS = [
   {
+    title: '赛事运营',
+    items: [
+      { to: '/console/events', label: '赛事管理', icon: 'trophy', permission: PERMISSION.EVENT_MANAGE },
+      { to: '/console/registrations', label: '报名审核', icon: 'clipboard', permission: PERMISSION.REGISTRATION_REVIEW },
+    ],
+  },
+  {
     title: '系统',
     items: [
       { to: '/console/users', label: '用户管理', icon: 'shield', permission: PERMISSION.USER_MANAGE },

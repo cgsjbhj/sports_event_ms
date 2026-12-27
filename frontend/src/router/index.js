@@ -38,6 +38,18 @@ const router = createRouter({
           component: () => import('@/views/portal/home_view.vue'),
           meta: { public: true, title: '首页' },
         },
+        {
+          path: 'events',
+          name: 'event-center',
+          component: () => import('@/views/portal/event_center_view.vue'),
+          meta: { public: true, title: '赛事中心' },
+        },
+        {
+          path: 'registration',
+          name: 'registration',
+          component: () => import('@/views/portal/registration_view.vue'),
+          meta: { permission: PERMISSION.REGISTRATION_SUBMIT, title: '在线报名' },
+        },
       ],
     },
     {
@@ -67,6 +79,18 @@ const router = createRouter({
           name: 'role-manage',
           component: () => import('@/views/console/role_manage_view.vue'),
           meta: { permission: PERMISSION.ROLE_MANAGE, title: '角色权限设置' },
+        },
+        {
+          path: 'events',
+          name: 'event-manage',
+          component: () => import('@/views/console/event_manage_view.vue'),
+          meta: { permission: PERMISSION.EVENT_MANAGE, title: '赛事管理' },
+        },
+        {
+          path: 'registrations',
+          name: 'registration-review',
+          component: () => import('@/views/console/registration_review_view.vue'),
+          meta: { permission: PERMISSION.REGISTRATION_REVIEW, title: '报名审核' },
         },
       ],
     },

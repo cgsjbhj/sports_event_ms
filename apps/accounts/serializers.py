@@ -14,6 +14,7 @@ from apps.accounts.validators import (
     USERNAME_MESSAGE,
     USERNAME_PATTERN,
 )
+from apps.common.serializers import NotBlankField
 
 
 class UsernameField(serializers.RegexField):
@@ -36,16 +37,6 @@ class PhoneField(serializers.RegexField):
         kwargs.setdefault("required", False)
         kwargs.setdefault("allow_blank", True)
         super().__init__(regex=PHONE_PATTERN, label="联系电话", **kwargs)
-
-
-class NotBlankField(serializers.CharField):
-    """去掉首尾空白后不能为空的文本字段"""
-
-    def run_validation(self, data=empty):
-        value = super().run_validation(data)
-        if not value:
-            self.fail("blank")
-        return value
 
 
 class PasswordField(serializers.CharField):
