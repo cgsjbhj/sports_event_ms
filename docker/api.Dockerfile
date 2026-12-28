@@ -36,8 +36,8 @@ COPY sports_event_ms/ sports_event_ms/
 COPY apps/ apps/
 COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
 
-# 以非 root 身份运行
-RUN useradd --create-home --shell /usr/sbin/nologin app \
+# 以非 root 身份运行（app，UID 1000）。写成数字的 UID：集群按数字确认它不是 root
+RUN useradd --create-home --shell /usr/sbin/nologin --uid 1000 app \
     && chmod 755 /usr/local/bin/api-entrypoint.sh
 
 # 构建时自检：Django 的系统检查通过，Gunicorn 能加载应用。
@@ -47,7 +47,7 @@ RUN DJANGO_DEBUG=true DB_NAME=check DB_USER=check DB_PASSWORD=check DB_HOST=127.
     && DJANGO_DEBUG=true DB_NAME=check DB_USER=check DB_PASSWORD=check DB_HOST=127.0.0.1 \
         gunicorn --check-config sports_event_ms.wsgi:application
 
-USER app
+USER 1000
 
 EXPOSE 8000
 

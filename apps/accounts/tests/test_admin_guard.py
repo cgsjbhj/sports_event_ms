@@ -5,10 +5,13 @@
 否则持有该权限的账号可以把自己人提升为管理员，绕开「管理员角色固定」的设定。
 """
 
+from django.test import TestCase
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Permission, Role, User
+from apps.accounts.services import AccountService
 from apps.accounts.tests.helpers import (
+    DEFAULT_PASSWORD,
     USERS_URL,
     EnvelopeAssertions,
     bearer,
@@ -19,6 +22,7 @@ from apps.accounts.tests.helpers import (
     status_url,
 )
 from apps.accounts.tests.test_user_management import account_payload, judge_payload
+from apps.common.exceptions import BusinessError
 
 
 def grant_user_manage(role_code):
@@ -93,3 +97,35 @@ class AdminAccountGuardTest(APITestCase, EnvelopeAssertions):
             self.client.post(USERS_URL, judge_payload(role="admin", username="admin02")), 201
         )
         self.assertEqual(created["role"], "admin")
+
+
+class CreateAdminWithoutActorTest(TestCase):
+    """不经接口的新增账号（没有发起人）：部署命令建初始管理员走这条路"""
+
+    def create_admin(self, **overrides):
+        fields = {
+            "username": "admin",
+            "password": DEFAULT_PASSWORD,
+            "role": Role.objects.get(code=Role.Codes.ADMIN),
+            "real_name": "系统管理员",
+        }
+        fields.update(overrides)
+        return AccountService.create(**fields)
+
+    def test_没有发起人时可以建管理员账号(self):
+        user = self.create_admin()
+        self.assertEqual(user.pk, User.objects.get(username="admin").pk)
+        self.assertEqual(user.role.code, Role.Codes.ADMIN)
+        self.assertTrue(user.check_password(DEFAULT_PASSWORD))
+
+    def test_发起人不是管理员时仍不能建管理员账号(self):
+        for actor in (make_judge("judge01"), make_athlete("athlete01", student_no="20230001")):
+            with self.subTest(role=actor.role.code):
+                with self.assertRaises(BusinessError) as caught:
+                    self.create_admin(actor=actor)
+                self.assertEqual(str(caught.exception), "管理员账号只能由管理员创建")
+        self.assertFalse(User.objects.filter(username="admin").exists())
+
+    def test_发起人是管理员时可以建管理员账号(self):
+        user = self.create_admin(actor=make_admin("root"))
+        self.assertEqual(user.role.code, Role.Codes.ADMIN)

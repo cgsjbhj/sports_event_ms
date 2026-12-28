@@ -32,7 +32,13 @@ class AccountService:
 
         actor 是发起人；None 表示不是由登录用户发起（运动员注册、部署命令）。
         """
-        if role.code == Role.FIXED_CODE and not AccountService._is_admin(actor):
+        # 只有管理员能建管理员账号。没有发起人的（部署命令建初始管理员）不受这条限制：
+        # 接口层总会带上发起人，放行的只有部署命令这一条路
+        if (
+            role.code == Role.FIXED_CODE
+            and actor is not None
+            and not AccountService._is_admin(actor)
+        ):
             raise AccountService._admin_only("管理员账号只能由管理员创建", username=username)
         AccountService._ensure_unused(username, student_no)
         user = User(

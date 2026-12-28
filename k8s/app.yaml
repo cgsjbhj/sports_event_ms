@@ -72,16 +72,19 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-          securityContext:
-            runAsNonRoot: true
-            readOnlyRootFilesystem: true
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: [ALL]
           # 根文件系统只读，临时文件写到这块内存盘上
           volumeMounts:
             - name: api-tmp
               mountPath: /tmp
+          # 以非 root 身份运行：镜像里的用户要写成数字的 UID/GID（app 是 1000），集群才能确认不是 root
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
 
         - name: web
           image: ghcr.io/cgsjbhj/sports-event-ms-web:main
@@ -107,8 +110,11 @@ spec:
             limits:
               cpu: 100m
               memory: 64Mi
+          # 以非 root 身份运行：nginx 用户在镜像里是 101
           securityContext:
             runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
@@ -231,6 +237,8 @@ spec:
                   memory: 384Mi
               securityContext:
                 runAsNonRoot: true
+                runAsUser: 1000
+                runAsGroup: 1000
                 readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false
                 capabilities:

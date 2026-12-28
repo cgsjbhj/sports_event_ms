@@ -148,7 +148,7 @@ bash scripts/db_tunnel.sh
 
 它在本机监听 `127.0.0.1:3307`，与 `.env` 里的 `DB_HOST` / `DB_PORT` 对应；这个终端保持开着，用完按 Ctrl+C。前提是本机 `~/.ssh/config` 里有 `personal-server` 别名。
 
-因为隔着网络，测试比连本机库慢一些：全量 868 个测试约 5 分钟。
+因为隔着网络，测试比连本机库慢一些：全量 800 多个测试约 5 分钟。
 
 线上库与开发库是两个库。要在线上库里查看数据，用下文「运维」里「进库查看」的命令进 MySQL，再 `USE sports_event_ms_prod`。
 

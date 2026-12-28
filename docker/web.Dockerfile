@@ -20,8 +20,8 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # 配置文件在构建时就校验一次
 RUN nginx -t
 
-# 以镜像自带的 nginx 用户运行，不经过镜像的入口脚本
-USER nginx
+# 以镜像自带的 nginx 用户（UID 101）运行，不经过镜像的入口脚本。写成数字的 UID：集群按数字确认它不是 root
+USER 101
 EXPOSE 8080
 
 ENTRYPOINT []
