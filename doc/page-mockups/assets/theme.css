@@ -75,6 +75,7 @@ h1,h2,h3,h4,p{margin:0}
 textarea.input{height:auto;padding:8px 10px;resize:vertical}
 .input::placeholder{color:var(--muted)}
 .input:focus,.select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.input[readonly]{background:var(--surface-2);color:var(--ink-2);cursor:default}   /* 只读带入的值（在线报名：姓名、学号、联系电话） */
 .select{appearance:none;padding-right:26px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:right 14px center,right 9px center;background-size:5px 5px;background-repeat:no-repeat}
 .field{display:flex;flex-direction:column;gap:6px}
 .field>label{font-size:12px;color:var(--ink-2)}
@@ -98,6 +99,8 @@ textarea.input{height:auto;padding:8px 10px;resize:vertical}
 .tbl .ops{display:inline-flex;gap:4px;white-space:nowrap}
 .tbl tr.top td{background:var(--brand-soft)}
 .tbl .select{min-width:96px}
+.tbl tr.group th{background:var(--surface);color:var(--muted);font-size:12px;padding-top:14px}   /* 分组行（角色权限设置：按模块分组） */
+.tbl th.center,.tbl td.center{text-align:center;width:110px}   /* 居中的勾选框列 */
 .count{padding:12px 18px;color:var(--muted);font-size:12px;border-top:1px solid var(--border)}
 
 /* ---------- 统计卡片 ---------- */
