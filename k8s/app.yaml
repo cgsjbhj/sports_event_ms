@@ -1,0 +1,237 @@
+# 应用的部署清单（k3s 单节点）。一个 Pod 里两个容器：web 托管前端的构建产物并把 /api 转给同一 Pod 里的
+# api，api 由 Gunicorn 提供 Django 接口；对外经 Traefik Ingress 以 HTTPS 访问（产品方案 3.5 节）。
+# 镜像写的是占位标签，服务器上的自动发布每次用 digest 精确覆盖（见 autodeploy/）。
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: sports-event-ms
+  labels:
+    app: sports-event-ms
+spec:
+  # 副本数为 1：api 容器启动时会执行数据库迁移，多个副本会并发迁移
+  replicas: 1
+  strategy:
+    # 新 Pod 就绪后旧 Pod 才下线；节点内存有限，同一时刻最多多出一个 Pod
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: sports-event-ms
+  template:
+    metadata:
+      labels:
+        app: sports-event-ms
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: ghcr.io/cgsjbhj/sports-event-ms-api:main
+          ports:
+            - name: api
+              containerPort: 8000
+          env:
+            - name: DJANGO_DEBUG
+              value: "false"
+            - name: DB_HOST
+              value: mysql
+            - name: DB_PORT
+              value: "3306"
+            # 探针访问的是 Pod 的地址，后端据此把这个地址加进允许访问的主机名
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          # Django 的密钥、允许访问的主机名、库的连接信息（scripts/create_app_secret.py 建的 Secret）
+          envFrom:
+            - secretRef:
+                name: sports-app-env
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: api
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: api
+            periodSeconds: 20
+            timeoutSeconds: 3
+            initialDelaySeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 160Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          # 根文件系统只读，临时文件写到这块内存盘上
+          volumeMounts:
+            - name: api-tmp
+              mountPath: /tmp
+
+        - name: web
+          image: ghcr.io/cgsjbhj/sports-event-ms-web:main
+          ports:
+            - name: web
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: web
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: web
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          # Nginx 的进程号文件与临时文件都写在 /tmp
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: api-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+
+---
+# 集群内的入口：Ingress 把请求转到这里，再到 web 容器
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: sports-event-ms
+spec:
+  type: ClusterIP
+  selector:
+    app: sports-event-ms
+  ports:
+    - name: http
+      port: 80
+      targetPort: web
+
+---
+# 对外访问有两个入口：
+# - http://<服务器IP>/ ：不带主机名的规则，域名备案之前先用它访问（明文 HTTP）；
+# - https://sports.zwsly.ltd ：证书由 cert-manager 自动申请与续期，域名备案并加上解析后可用。
+# 允许访问的主机名（域名与服务器的公网地址）在 Secret sports-app-env 里。
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app
+  namespace: sports-event-ms
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - sports.zwsly.ltd
+      secretName: sports-event-ms-tls
+  rules:
+    - host: sports.zwsly.ltd
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  number: 80
+    # 不带主机名：其余请求（直接用 IP 访问）都到这里；带主机名的规则更具体，优先匹配
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app
+                port:
+                  number: 80
+
+---
+# 赛事状态按日期自动变更（规则 R-12）：每小时执行一次管理命令（产品方案 3.5 节）
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: update-event-status
+  namespace: sports-event-ms
+spec:
+  # 每小时一次，放在整点过 15 分，避开各处都挤在整点的时段
+  schedule: "15 * * * *"
+  concurrencyPolicy: Forbid
+  failedJobsHistoryLimit: 1
+  successfulJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 600
+      activeDeadlineSeconds: 300
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: update-event-status
+              # 与 api 容器同一个镜像，由自动发布一并更新
+              image: ghcr.io/cgsjbhj/sports-event-ms-api:main
+              command: ["python", "manage.py", "update_event_status"]
+              env:
+                - name: DJANGO_DEBUG
+                  value: "false"
+                - name: DB_HOST
+                  value: mysql
+                - name: DB_PORT
+                  value: "3306"
+              envFrom:
+                - secretRef:
+                    name: sports-app-env
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 384Mi
+              securityContext:
+                runAsNonRoot: true
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]

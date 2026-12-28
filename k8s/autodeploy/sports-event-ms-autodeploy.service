@@ -1,0 +1,9 @@
+[Unit]
+Description=sports-event-ms auto deploy (GHCR digest poll)
+# 要等 k3s 起来才有 kubectl 可用
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/sports-event-ms-autodeploy.sh

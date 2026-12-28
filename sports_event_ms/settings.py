@@ -36,6 +36,13 @@ if not SECRET_KEY:
     SECRET_KEY = "dev-only-insecure-key-sports-event-ms"
 
 ALLOWED_HOSTS = _list("DJANGO_ALLOWED_HOSTS") or (["127.0.0.1", "localhost"] if DEBUG else [])
+# 部署在集群里时，容器编排的探针直接访问 Pod 的地址，请求头里的主机名是 Pod 的 IP（由清单注入）
+if os.environ.get("POD_IP"):
+    ALLOWED_HOSTS.append(os.environ["POD_IP"])
+
+# 部署在 TLS 终止的反向代理后面：入口以 HTTPS 对外，在集群内以 HTTP 转给 Nginx 与 Django，
+# 并用 X-Forwarded-Proto 传来请求原本的协议。按它判断请求是否为 HTTPS；本地开发没有这层代理。
+SECURE_PROXY_SSL_HEADER = None if DEBUG else ("HTTP_X_FORWARDED_PROTO", "https")
 
 # 后台功能由前端控制台实现，不使用 Django 自带的 admin
 
@@ -57,6 +64,9 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # 接口只返回 JSON、不嵌入别人的页面：禁止被嵌进框架页
+    # （X-Content-Type-Options 由上面的 SecurityMiddleware 带上）
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "sports_event_ms.urls"

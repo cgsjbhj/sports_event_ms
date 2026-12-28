@@ -1,0 +1,17 @@
+# 构建镜像时不需要的东西：构建上下文小一些，也不会把本地配置带进镜像
+.git
+.github
+.tmp
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+.ruff_cache
+# 前端的依赖与构建产物在镜像里重新生成
+frontend/node_modules
+frontend/dist
+# 文档与部署清单不进镜像
+doc
+k8s
+*.md
