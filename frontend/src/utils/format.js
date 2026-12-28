@@ -73,6 +73,13 @@ export function formatDateRange(start, end) {
   return sameYear ? `${start.slice(5)} 至 ${end.slice(5)}` : `${formatDate(start)} 至 ${formatDate(end)}`
 }
 
+/** 「11-13」形式的月日；不是今年时写全年份，如「2025-12-30」。空值返回空串 */
+export function formatMonthDay(value) {
+  const date = formatDate(value)
+  if (!date) return ''
+  return date.slice(0, 4) === String(new Date().getFullYear()) ? date.slice(5) : date
+}
+
 /**
  * 报名时间的显示。截止时间设在 23:59:59（当天最后一秒；后台按日期填写时就是这样存的）时显示为「24:00」，
  * 开始时间设在 00:00:00 时只显示日期，其余显示到分。

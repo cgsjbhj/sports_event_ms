@@ -11,4 +11,5 @@ export const PERMISSION = Object.freeze({
   RESULT_PUBLISH: 'result.publish',
   RESULT_QUERY_MINE: 'result.query_mine',
   EXPORT_DATA: 'export.data',
+  NOTICE_MANAGE: 'notice.manage',
 })

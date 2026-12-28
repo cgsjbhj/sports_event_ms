@@ -22,3 +22,7 @@ export const REMARK_TAG = Object.freeze({ 弃权: 'warn', 犯规: 'crit' })
 
 /** 轮次（方案 4.3 节） */
 export const ROUND_OPTIONS = Object.freeze(['预赛', '决赛'])
+
+/** 公告状态（notice.status）：原型里已发布用绿，草稿用默认灰；「置顶」另用品牌色标签 */
+export const NOTICE_STATUS_OPTIONS = Object.freeze(['已发布', '草稿'])
+export const NOTICE_STATUS_TAG = Object.freeze({ 已发布: 'good', 草稿: '' })

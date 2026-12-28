@@ -18,7 +18,7 @@
 sports_event_ms/               项目根
 ├── manage.py                  后端入口；requirements.txt 后端依赖；ruff.toml 静态检查配置
 ├── apps/                      后端各模块应用：accounts/（用户权限）、events/（赛事）、registrations/（报名）、
-│                              schedules/（赛程）、results/（成绩）、exports/（导出）、common/（公共部分）
+│                              schedules/（赛程）、results/（成绩）、notices/（公告）、exports/（导出）、common/（公共部分）
 ├── sports_event_ms/           后端项目配置：settings、urls、wsgi
 ├── frontend/                  前端工程（Vue 3 + Vite）
 ├── k8s/                       线上数据库的部署清单与说明

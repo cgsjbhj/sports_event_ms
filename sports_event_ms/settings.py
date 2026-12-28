@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.registrations",
     "apps.schedules",
     "apps.results",
+    "apps.notices",
     "apps.exports",
 ]
 

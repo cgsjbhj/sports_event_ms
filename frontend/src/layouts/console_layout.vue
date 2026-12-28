@@ -44,6 +44,7 @@ const GROUPS = [
     items: [
       { to: '/console/users', label: '用户管理', icon: 'shield', permission: PERMISSION.USER_MANAGE },
       { to: '/console/roles', label: '角色权限', icon: 'lock', permission: PERMISSION.ROLE_MANAGE },
+      { to: '/console/notices', label: '公告管理', icon: 'megaphone', permission: PERMISSION.NOTICE_MANAGE },
     ],
   },
 ]

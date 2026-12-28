@@ -24,6 +24,8 @@ from apps.events.tests.helpers import (
     make_open_event,
     make_registration,
 )
+from apps.notices.models import Notice
+from apps.notices.tests.helpers import make_notice
 
 
 class EventCreateTest(AdminApiTest):
@@ -310,6 +312,29 @@ class EventDeleteTest(AdminApiTest):
         make_registration(self.athlete, self.sprint, status="已驳回")
         self.assertEnvelope(self.client.delete(detail_url(self.event)), 409)
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+
+    def test_已有公告的赛事不能删除(self):
+        make_notice("冬季长跑赛报名截止提醒", event=self.event, created_by=self.admin)
+        body = self.assertEnvelope(
+            self.client.delete(detail_url(self.event)), 409, message="该赛事已有公告，不能删除"
+        )
+        self.assertEqual(body["data"]["event_id"], self.event.pk)
+        self.assertEqual(body["data"]["reason"], "该赛事已有公告，不能删除")
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+
+    def test_只关联草稿的赛事也不能删除(self):
+        make_notice(
+            "11 月 15 日决赛赛程安排",
+            status=Notice.Status.DRAFT,
+            event=self.event,
+            created_by=self.admin,
+        )
+        self.assertEnvelope(self.client.delete(detail_url(self.event)), 409)
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+
+    def test_不关联该赛事的公告不影响删除(self):
+        make_notice("系统维护通知", created_by=self.admin)
+        self.assertSuccess(self.client.delete(detail_url(self.event)), 200, message="删除成功")
 
     def test_操作不存在的赛事返回404(self):
         self.assertEnvelope(self.client.delete(f"{EVENTS_URL}/{MISSING_ID}"), 404)

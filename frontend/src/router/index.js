@@ -124,6 +124,12 @@ const router = createRouter({
           component: () => import('@/views/console/result_manage_view.vue'),
           meta: { permission: PERMISSION.RESULT_PUBLISH, title: '成绩管理' },
         },
+        {
+          path: 'notices',
+          name: 'notice-manage',
+          component: () => import('@/views/console/notice_manage_view.vue'),
+          meta: { permission: PERMISSION.NOTICE_MANAGE, title: '公告管理' },
+        },
       ],
     },
     {

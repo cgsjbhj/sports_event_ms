@@ -1,13 +1,17 @@
 <script setup>
-// 门户首页（原型 portal_home.html）：赛事横幅、赛程速览、快速入口、即将开赛。
-// 赛事公告属于后续阶段；其余数据全部来自公开的赛事列表与赛程列表接口。
+// 门户首页（原型 portal_home.html）：赛事横幅、赛程速览、赛事公告、快速入口、即将开赛。
+// 数据全部来自公开的赛事列表、赛程列表与公告列表接口。
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { eventApi } from '@/api/event'
+import { noticeApi } from '@/api/notice'
 import { scheduleApi } from '@/api/schedule'
 import Icon from '@/components/base_icon.vue'
 import BasePagination from '@/components/base_pagination.vue'
+import BaseTag from '@/components/base_tag.vue'
+import NoticeDetailDialog from '@/components/notice_detail_dialog.vue'
+import NoticeListDialog from '@/components/notice_list_dialog.vue'
 import PortalEventTag from '@/components/portal_event_tag.vue'
 import ScheduleStatusTag from '@/components/schedule_status_tag.vue'
 import { useAuthStore } from '@/stores/auth_store'
@@ -18,6 +22,7 @@ import {
   formatDate,
   formatDateRange,
   formatLocalDate,
+  formatMonthDay,
 } from '@/utils/format'
 import { PERMISSION } from '@/utils/permissions'
 
@@ -147,7 +152,43 @@ function changeSchedulePage(next) {
   loadSchedules()
 }
 
-onMounted(async () => {
+// ---- 赛事公告（F-21：各角色在首页查看公告）----
+// 只列已发布的公告，置顶的在前、其余按发布时间倒序，顺序由服务端给出，这里不另排；
+// 点标题看全文，公告总数超过下面列出的条数时另有「全部公告」。
+const NOTICE_PAGE_SIZE = 4
+const notices = ref([])
+const noticeCount = ref(0)
+const noticeLoading = ref(false)
+const noticeError = ref('')
+// 要看详情的公告（列表项）；null 表示详情对话框关着
+const noticeTarget = ref(null)
+// 「全部公告」对话框是否打开
+const allNoticesOpen = ref(false)
+
+async function loadNotices() {
+  noticeLoading.value = true
+  noticeError.value = ''
+  try {
+    const { data } = await noticeApi.list({ page_size: NOTICE_PAGE_SIZE })
+    notices.value = data.results
+    noticeCount.value = data.count
+  } catch (error) {
+    // 公告取不到时首页照常可用，只是这一块提示重试
+    notices.value = []
+    noticeCount.value = 0
+    noticeError.value = error.message
+  } finally {
+    noticeLoading.value = false
+  }
+}
+
+onMounted(() => {
+  // 公告与赛事列表并行加载：赛程速览不必等公告
+  loadNotices()
+  loadEvents()
+})
+
+async function loadEvents() {
   try {
     const { data } = await eventApi.list({ page_size: 100 })
     events.value = data.results
@@ -159,7 +200,7 @@ onMounted(async () => {
   }
   // 赛程速览缺省看当前赛事，没有当前赛事时看列表里的第一场
   scheduleEventId.value = current.value?.id || events.value[0]?.id || 0
-})
+}
 </script>
 
 <template>
@@ -209,74 +250,117 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- 原型里这一块与「赛事公告」并排、占 8 列；公告属于后续阶段，这里先占满一行 -->
-    <section v-if="scheduleEvent" class="card mb16">
-      <div class="card-head">
-        <div>
-          <div class="card-title">赛程速览</div>
-          <div class="card-sub">已发布的赛程，按开始时间排列</div>
+    <!-- 原型里这两块并排：赛程速览占 8 列，赛事公告占 4 列；没有赛程速览时公告占满一行 -->
+    <div class="grid mb16">
+      <section v-if="scheduleEvent" class="card col-8">
+        <div class="card-head">
+          <div>
+            <div class="card-title">赛程速览</div>
+            <div class="card-sub">已发布的赛程，按开始时间排列</div>
+          </div>
+          <div class="row schedule-picks">
+            <select v-model="scheduleEventId" class="select schedule-pick" aria-label="按赛事查看赛程">
+              <option v-for="event in events" :key="event.id" :value="event.id">{{ event.name }}</option>
+            </select>
+            <select v-model="scheduleDate" class="select schedule-pick" aria-label="按比赛日查看赛程">
+              <option v-for="day in dateOptions" :key="day" :value="day">{{ day }}</option>
+            </select>
+          </div>
         </div>
-        <div class="row schedule-picks">
-          <select v-model="scheduleEventId" class="select schedule-pick" aria-label="按赛事查看赛程">
-            <option v-for="event in events" :key="event.id" :value="event.id">{{ event.name }}</option>
-          </select>
-          <select v-model="scheduleDate" class="select schedule-pick" aria-label="按比赛日查看赛程">
-            <option v-for="day in dateOptions" :key="day" :value="day">{{ day }}</option>
-          </select>
-        </div>
-      </div>
 
-      <div v-if="scheduleLoading && !schedules.length" class="state" role="status">
-        <span class="spinner" aria-hidden="true"></span>加载中…
-      </div>
-      <div v-else-if="scheduleError" class="state">
-        <Icon name="refresh" />
-        <div class="state-title">赛程加载失败</div>
-        <p>{{ scheduleError }}</p>
-        <button type="button" class="btn" @click="loadSchedules">重试</button>
-      </div>
-      <div v-else-if="!schedules.length" class="state">
-        <Icon name="calendar" />
-        <div class="state-title">
-          {{ scheduleDate === today ? '今天没有已发布的赛程' : '这个比赛日还没有发布赛程' }}
+        <div v-if="scheduleLoading && !schedules.length" class="state" role="status">
+          <span class="spinner" aria-hidden="true"></span>加载中…
         </div>
-        <p>管理员发布赛程后会显示在这里。</p>
-      </div>
-      <div v-else class="table-wrap" :aria-busy="scheduleLoading">
-        <table class="tbl">
-          <thead>
-            <tr>
-              <th scope="col">时间</th>
-              <th scope="col">项目</th>
-              <th scope="col">组别</th>
-              <th scope="col">轮次</th>
-              <th scope="col">场地</th>
-              <th scope="col">状态</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="schedule in schedules" :key="schedule.id">
-              <td class="num">{{ formatClock(schedule.start_time) }}</td>
-              <td>{{ schedule.item_name }}</td>
-              <td>{{ schedule.group_name }}</td>
-              <td>{{ schedule.round_label }}</td>
-              <td>{{ schedule.venue }}</td>
-              <td><ScheduleStatusTag :status="schedule.status" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+        <div v-else-if="scheduleError" class="state">
+          <Icon name="refresh" />
+          <div class="state-title">赛程加载失败</div>
+          <p>{{ scheduleError }}</p>
+          <button type="button" class="btn" @click="loadSchedules">重试</button>
+        </div>
+        <div v-else-if="!schedules.length" class="state">
+          <Icon name="calendar" />
+          <div class="state-title">
+            {{ scheduleDate === today ? '今天没有已发布的赛程' : '这个比赛日还没有发布赛程' }}
+          </div>
+          <p>管理员发布赛程后会显示在这里。</p>
+        </div>
+        <div v-else class="table-wrap" :aria-busy="scheduleLoading">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th scope="col">时间</th>
+                <th scope="col">项目</th>
+                <th scope="col">组别</th>
+                <th scope="col">轮次</th>
+                <th scope="col">场地</th>
+                <th scope="col">状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="schedule in schedules" :key="schedule.id">
+                <td class="num">{{ formatClock(schedule.start_time) }}</td>
+                <td>{{ schedule.item_name }}</td>
+                <td>{{ schedule.group_name }}</td>
+                <td>{{ schedule.round_label }}</td>
+                <td>{{ schedule.venue }}</td>
+                <td><ScheduleStatusTag :status="schedule.status" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-      <div v-if="!scheduleLoading && !scheduleError && schedules.length" class="pager">
-        <span>共 {{ formatCount(scheduleCount) }} 场</span>
-        <BasePagination
-          :page="schedulePage"
-          :page-size="SCHEDULE_PAGE_SIZE"
-          :total="scheduleCount"
-          @change="changeSchedulePage"
-        />
-      </div>
-    </section>
+        <div v-if="!scheduleLoading && !scheduleError && schedules.length" class="pager">
+          <span>共 {{ formatCount(scheduleCount) }} 场</span>
+          <BasePagination
+            :page="schedulePage"
+            :page-size="SCHEDULE_PAGE_SIZE"
+            :total="scheduleCount"
+            @change="changeSchedulePage"
+          />
+        </div>
+      </section>
+
+      <!-- 运动员与观众在这里看公告；裁判经侧栏的「前台首页」也到这里看 -->
+      <section class="card" :class="scheduleEvent ? 'col-4' : 'col-12'">
+        <div class="card-head">
+          <div>
+            <div class="card-title">赛事公告</div>
+            <div class="card-sub">管理员发布 · 最新 {{ NOTICE_PAGE_SIZE }} 条 · 置顶在前</div>
+          </div>
+          <button
+            v-if="noticeCount > NOTICE_PAGE_SIZE"
+            type="button"
+            class="btn btn-link btn-sm"
+            @click="allNoticesOpen = true"
+          >全部公告</button>
+          <div v-else></div>
+        </div>
+
+        <div v-if="noticeLoading && !notices.length" class="state" role="status">
+          <span class="spinner" aria-hidden="true"></span>加载中…
+        </div>
+        <div v-else-if="noticeError" class="state">
+          <Icon name="refresh" />
+          <div class="state-title">公告加载失败</div>
+          <p>{{ noticeError }}</p>
+          <button type="button" class="btn" @click="loadNotices">重试</button>
+        </div>
+        <div v-else-if="!notices.length" class="state">
+          <Icon name="megaphone" />
+          <div class="state-title">暂无公告</div>
+          <p>管理员发布公告后会显示在这里。</p>
+        </div>
+        <ul v-else class="list notice-list">
+          <li v-for="notice in notices" :key="notice.id">
+            <button type="button" class="notice-item" @click="noticeTarget = notice">
+              <BaseTag v-if="notice.is_top === 1" label="置顶" variant="brand" />
+              <span class="notice-heading">{{ notice.title }}</span>
+            </button>
+            <span class="small muted notice-date">{{ formatMonthDay(notice.published_at) }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
 
     <div class="grid">
       <section v-if="user" class="card col-6">
@@ -340,6 +424,13 @@ onMounted(async () => {
         </article>
       </div>
     </template>
+
+    <NoticeDetailDialog
+      :open="Boolean(noticeTarget)"
+      :notice="noticeTarget"
+      @close="noticeTarget = null"
+    />
+    <NoticeListDialog :open="allNoticesOpen" @close="allNoticesOpen = false" />
   </div>
 </template>
 
@@ -357,5 +448,35 @@ onMounted(async () => {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* 赛事公告：标题是按钮，键盘也能打开；窄栏里长标题折行 */
+.notice-item {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notice-item:hover .notice-heading {
+  color: var(--brand-text);
+  text-decoration: underline;
+}
+
+.notice-heading {
+  overflow-wrap: anywhere;
+}
+
+.notice-date {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 </style>

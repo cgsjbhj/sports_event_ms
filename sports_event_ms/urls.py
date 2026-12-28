@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/v1/", include("apps.registrations.urls")),
     path("api/v1/", include("apps.schedules.urls")),
     path("api/v1/", include("apps.results.urls")),
+    path("api/v1/", include("apps.notices.urls")),
     path("api/v1/", include("apps.exports.urls")),
     # /api 下没有匹配的地址直接返回统一响应体。开发时 Django 默认给的是它自己的 404 网页，
     # 加上这一条，开发与部署返回的都是 JSON

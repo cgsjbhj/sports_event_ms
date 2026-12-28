@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.common.exceptions import BusinessError
 from apps.events.models import Event, EventItem
+from apps.notices.models import Notice
 from apps.registrations.models import Registration
 
 
@@ -39,7 +40,8 @@ class EventService:
 
     @staticmethod
     def delete(event):
-        """删除赛事（F-05）：赛事下已有报名时不允许（方案 6.2 节）；没有报名时连同比赛项目一起删除。
+        """删除赛事（F-05）：赛事下已有报名或公告时不允许（方案 6.2 节）；
+        都没有时连同比赛项目一起删除。
 
         事务里第一条语句就是加锁读：加锁读读到的是已提交的最新数据，之后的「有没有报名」检查
         不会落在等锁之前的历史快照上。
@@ -53,6 +55,9 @@ class EventService:
                 raise Http404("赛事不存在") from None
             if Registration.objects.filter(item__event=event).exists():
                 raise EventService._blocked("该赛事已有报名，不能删除", event_id=event.pk)
+            # 公告关联赛事的外键是 PROTECT：赛事下还有公告时不能删，先删除公告或把它改成不关联
+            if Notice.objects.filter(event=event).exists():
+                raise EventService._blocked("该赛事已有公告，不能删除", event_id=event.pk)
             event.items.all().delete()
             event.delete()
 
