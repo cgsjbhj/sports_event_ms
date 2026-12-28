@@ -2,6 +2,10 @@
 
 from django.urls import path
 
-from apps.exports.views import RegistrationExportView
+from apps.exports.views import RegistrationExportView, ResultExportView, ScheduleExportView
 
-urlpatterns = [path("exports/registrations", RegistrationExportView.as_view())]
+urlpatterns = [
+    path("exports/registrations", RegistrationExportView.as_view()),
+    path("exports/schedules", ScheduleExportView.as_view()),
+    path("exports/results", ResultExportView.as_view()),
+]

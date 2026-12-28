@@ -5,5 +5,10 @@ export const PERMISSION = Object.freeze({
   EVENT_MANAGE: 'event.manage',
   REGISTRATION_SUBMIT: 'registration.submit',
   REGISTRATION_REVIEW: 'registration.review',
+  SCHEDULE_ARRANGE: 'schedule.arrange',
+  SCHEDULE_QUERY_MINE: 'schedule.query_mine',
+  RESULT_ENTER: 'result.enter',
+  RESULT_PUBLISH: 'result.publish',
+  RESULT_QUERY_MINE: 'result.query_mine',
   EXPORT_DATA: 'export.data',
 })

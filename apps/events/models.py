@@ -127,11 +127,13 @@ class EventItemQuerySet(models.QuerySet):
         """带上已报人数（待审核与已通过之和，规则 R-02），列表里不必逐项再查数据库"""
         from apps.registrations.models import Registration  # 报名模型引用了比赛项目，只能延迟导入
 
+        # 末尾的 order_by 不能省：加了聚合注解后模型的默认排序不再生效（Django 5.2 实测，
+        # SQL 里没有 ORDER BY），赛事详情里比赛项目的顺序会交给数据库决定
         return self.annotate(
             registered=Count(
                 "registrations", filter=Q(registrations__status__in=Registration.ACTIVE_STATUSES)
             )
-        )
+        ).order_by("pk")
 
 
 class EventItem(models.Model):

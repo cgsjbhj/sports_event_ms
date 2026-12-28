@@ -14,9 +14,12 @@ export const eventApi = {
   list(params) {
     return request.get('/events', { params })
   },
-  /** 赛事详情（公开）：data = 赛事 + items（比赛项目，带 registered、is_full）+ entry_limit（每人限报项数） */
-  detail(id) {
-    return request.get(`/events/${id}`)
+  /**
+   * 赛事详情（公开）：data = 赛事 + items（比赛项目，带 registered、is_full）+ entry_limit（每人限报项数）。
+   * 带 with_progress=1 时（需要赛事维护或赛程编排权限）每个比赛项目另带 progress（编排进度）。
+   */
+  detail(id, params) {
+    return request.get(`/events/${id}`, { params })
   },
   /** 发布赛事：data = 赛事详情（HTTP 201）。status 不传时默认为未开始 */
   create(payload) {

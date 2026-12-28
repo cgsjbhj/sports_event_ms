@@ -5,12 +5,13 @@
 
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets
-from rest_framework.permissions import AllowAny
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 
+from apps.accounts.authentication import OptionalJWTAuthentication
 from apps.accounts.models import Permission
 from apps.accounts.permissions import RolePermission, require_permission
 from apps.common.responses import OkResponse
-from apps.common.views import BaseAPIView
+from apps.common.views import BaseAPIView, PublicActionsMixin
 from apps.events.models import Event
 from apps.events.serializers import (
     EventCreateSerializer,
@@ -30,29 +31,16 @@ def _event_detail(event):
 
 
 @require_permission(Permission.Codes.EVENT_MANAGE)
-class EventViewSet(viewsets.GenericViewSet):
+class EventViewSet(PublicActionsMixin, viewsets.GenericViewSet):
     """赛事（F-05、F-07）。列表与详情是公开接口；发布、修改、删除需要赛事维护权限"""
 
     permission_classes = [RolePermission]
     # 主键是整数：/events/abc 这类地址不匹配详情路由，由兜底路由按 404 处理
     lookup_value_regex = r"\d+"
     PUBLIC_ACTIONS = ("list", "retrieve")
-
-    def _is_public(self):
-        """当前请求是不是公开接口。
-
-        取认证类发生在 initialize_request 里，早于 self.action 的赋值，所以从路由表里
-        请求方法对应的动作判断，不用 self.action。
-        """
-        action = self.action_map.get(self.request.method.lower())
-        return action in self.PUBLIC_ACTIONS
-
-    def get_authenticators(self):
-        """公开的两个接口不解析 Token"""
-        return [] if self._is_public() else super().get_authenticators()
-
-    def get_permissions(self):
-        return [AllowAny()] if self._is_public() else super().get_permissions()
+    # 公开接口对带着 Token 的请求识别用户：详情按权限决定是否给出编排进度
+    authentication_classes = [OptionalJWTAuthentication]
+    optional_authentication = True
 
     def get_serializer_class(self):
         """入参用的序列化器；异常处理器靠它把校验信息写成「赛事名称：…」"""
@@ -78,9 +66,24 @@ class EventViewSet(viewsets.GenericViewSet):
         return self.get_paginated_response(EventSerializer(page, many=True).data)
 
     def retrieve(self, request, *args, **kwargs):
-        """GET /events/{id} 赛事详情，含比赛项目"""
+        """GET /events/{id} 赛事详情，含比赛项目。
+
+        带 with_progress=1 时给每个比赛项目附上编排进度（后台「待编排项目」队列用）：
+        只有带赛事维护或赛程编排权限的请求才算，其余请求的项目里没有这一项。
+        """
         event = get_object_or_404(Event.objects.with_stats(), pk=kwargs["pk"])
-        return OkResponse(EventDetailSerializer(event).data)
+        context = {"with_progress": False}
+        if request.query_params.get("with_progress") == "1":
+            user = request.user
+            if not user.is_authenticated:
+                raise NotAuthenticated()
+            if not (
+                user.has_permission(Permission.Codes.EVENT_MANAGE)
+                or user.has_permission(Permission.Codes.SCHEDULE_ARRANGE)
+            ):
+                raise PermissionDenied("只有赛事维护或赛程编排权限才能查看编排进度")
+            context["with_progress"] = True
+        return OkResponse(EventDetailSerializer(event, context=context).data)
 
     def create(self, request):
         """POST /events 发布赛事"""

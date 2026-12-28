@@ -1,25 +1,21 @@
-"""F-22 报名表导出（需要 export.data）：GET /api/v1/exports/registrations。"""
+"""F-22 报名表导出（需要 export.data）：GET /api/v1/exports/registrations。
+权限、入参校验与出错时的响应体见三个导出接口共用的 ExportContractTests。"""
 
 from datetime import timedelta
-from io import BytesIO
 
 from django.utils import timezone
-from openpyxl import load_workbook
-from rest_framework.test import APIClient, APITestCase
 
-from apps.accounts.models import Permission, Role
-from apps.accounts.tests.helpers import (
-    EnvelopeAssertions,
-    bearer,
-    make_admin,
-    make_athlete,
-    make_judge,
+from apps.events.tests.helpers import make_registration
+from apps.exports.tests.helpers import (
+    EXPORT_REGISTRATIONS_URL,
+    ExportApiTest,
+    ExportContractTests,
+    local_time,
+    rows_of,
+    sheet_of,
 )
-from apps.events.tests.helpers import make_item, make_open_event, make_registration
 from apps.registrations.models import Registration
 
-EXPORT_URL = "/api/v1/exports/registrations"
-XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 HEADER = [
     "序号",
     "报名编号",
@@ -37,56 +33,19 @@ HEADER = [
 APPROVED, REJECTED = Registration.Status.APPROVED, Registration.Status.REJECTED
 
 
-def local_time(moment):
-    return timezone.localtime(moment).strftime("%Y-%m-%d %H:%M")
-
-
-def sheet_of(response):
-    return load_workbook(BytesIO(response.content)).active
-
-
-def rows_of(response):
-    """把响应里的 Excel 读成二维列表（不含表头）"""
-    return [list(row) for row in sheet_of(response).iter_rows(min_row=2, values_only=True)]
-
-
-class ExportApiTest(APITestCase, EnvelopeAssertions):
-    """self.client 以管理员身份调用。
-
-    数据集：管理员、裁判各 1 人，运动员 3 人；两场正在报名的赛事，秋季运动会下设 100 米、跳远，
-    冬季长跑赛下设 5 公里。共 4 条报名：
-      秋季运动会·100 米：张伟（待审核，报名时填的单位是信息工程学院）、
-                        李娜（已通过，报名时没填单位）
-      秋季运动会·跳远：王芳（已驳回，意见「不符合参赛条件」）
-      冬季长跑赛·5 公里：张伟（待审核）
+class RegistrationExportTest(ExportApiTest):
+    """在 ExportApiTest 的数据集上另造 4 条报名：
+    秋季运动会·100 米：张伟（待审核，报名时填的单位是信息工程学院）、
+                      李娜（已通过，报名时没填单位）
+    秋季运动会·跳远：王芳（已驳回，意见「不符合参赛条件」）
+    冬季长跑赛·5 公里：张伟（待审核）
     """
+
+    URL = EXPORT_REGISTRATIONS_URL
 
     @classmethod
     def setUpTestData(cls):
-        cls.admin = make_admin("admin", real_name="系统管理员")
-        cls.judge = make_judge("judge01")
-        cls.zhang = make_athlete(
-            "athlete01",
-            real_name="张伟",
-            student_no="20230001",
-            unit="体育学院",
-            phone="13812345678",
-        )
-        cls.li = make_athlete(
-            "athlete02",
-            real_name="李娜",
-            student_no="20230002",
-            unit="机械工程学院",
-            phone="13900000002",
-        )
-        cls.wang = make_athlete(
-            "athlete03", real_name="王芳", student_no="20230003", unit="外国语学院"
-        )
-        cls.meet = make_open_event("2026 年校秋季田径运动会")
-        cls.sprint = make_item(cls.meet, "男子 100 米")
-        cls.long_jump = make_item(cls.meet, "男子跳远")
-        cls.winter_run = make_open_event("2026 年校园冬季长跑赛", start=20)
-        cls.five_k = make_item(cls.winter_run, "男子 5 公里")
+        super().setUpTestData()
         cls.zhang_sprint = make_registration(
             cls.zhang, cls.sprint, reg_no="BM20261103021", unit="信息工程学院"
         )
@@ -114,20 +73,8 @@ class ExportApiTest(APITestCase, EnvelopeAssertions):
             registration.save(update_fields=["submitted_at"])
         make_registration(cls.zhang, cls.five_k, reg_no="BM20261112015")
 
-    def setUp(self):
-        self.client.credentials(HTTP_AUTHORIZATION=bearer(self.admin))
 
-    def export(self, **params):
-        return self.client.get(EXPORT_URL, {"event_id": self.meet.pk, **params})
-
-
-class ExportFileTest(ExportApiTest):
-    def test_导出返回xlsx文件(self):
-        response = self.export()
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Content-Type"], XLSX_CONTENT_TYPE)
-        self.assertTrue(response.content.startswith(b"PK"), "xlsx 是 zip 格式，文件以 PK 开头")
-
+class ExportFileTest(RegistrationExportTest):
     def test_响应头要求浏览器下载并给出中文文件名(self):
         disposition = self.export()["Content-Disposition"]
         self.assertTrue(disposition.startswith("attachment; filename=registrations_"))
@@ -180,7 +127,6 @@ class ExportFileTest(ExportApiTest):
         self.assertEqual(rows[2][10:], ["已驳回", "不符合参赛条件"])
 
     def test_没有联系电话时留空(self):
-        # Excel 里的空白单元格读回来是 None
         self.assertIsNone(rows_of(self.export())[2][5])
 
     def test_序号从1开始连续(self):
@@ -193,7 +139,7 @@ class ExportFileTest(ExportApiTest):
         )
 
 
-class ExportFilterTest(ExportApiTest):
+class ExportFilterTest(RegistrationExportTest):
     def test_按项目缩小范围(self):
         rows = rows_of(self.export(item_id=self.long_jump.pk))
         self.assertEqual([row[1] for row in rows], ["BM20261112093"])
@@ -212,61 +158,10 @@ class ExportFilterTest(ExportApiTest):
         self.assertEqual(rows_of(response), [])
 
     def test_导出另一场赛事(self):
-        response = self.client.get(EXPORT_URL, {"event_id": self.winter_run.pk})
+        response = self.client.get(self.URL, {"event_id": self.winter_run.pk})
         self.assertEqual([row[1] for row in rows_of(response)], ["BM20261112015"])
 
 
-class ExportValidationTest(ExportApiTest):
-    def test_缺少赛事时400并指向event_id(self):
-        self.assertFieldError(self.client.get(EXPORT_URL), "event_id")
-
-    def test_赛事不存在时404(self):
-        self.assertEnvelope(self.client.get(EXPORT_URL, {"event_id": 999999}), 404)
-
-    def test_项目不存在时404(self):
-        self.assertEnvelope(self.export(item_id=999999), 404)
-
-    def test_项目不属于该赛事时400并指向item_id(self):
-        self.assertFieldError(self.export(item_id=self.five_k.pk), "item_id")
-
+class ExportContractTest(ExportContractTests, RegistrationExportTest):
     def test_状态值非法时400并指向status(self):
         self.assertFieldError(self.export(status="全部"), "status")
-
-    def test_出错时返回的是统一JSON响应体而不是文件(self):
-        response = self.client.get(EXPORT_URL)
-        self.assertEqual(response["Content-Type"], "application/json")
-        self.assertEqual(response.json()["code"], 400)
-
-
-class ExportPermissionTest(ExportApiTest):
-    def test_未登录不能导出(self):
-        self.assertEnvelope(
-            APIClient().get(EXPORT_URL, {"event_id": self.meet.pk}), 401, message="请先登录"
-        )
-
-    def test_运动员不能导出(self):
-        self.client.credentials(HTTP_AUTHORIZATION=bearer(self.zhang))
-        self.assertEnvelope(self.export(), 403)
-
-    def test_裁判默认不能导出(self):
-        self.client.credentials(HTTP_AUTHORIZATION=bearer(self.judge))
-        self.assertEnvelope(self.export(), 403)
-
-    def test_被授予数据导出权限的裁判可以导出(self):
-        Role.objects.get(code="judge").permissions.add(Permission.objects.get(code="export.data"))
-        self.client.credentials(HTTP_AUTHORIZATION=bearer(self.judge))
-        self.assertEqual(self.export().status_code, 200)
-
-    def test_权限被收回后下一次请求即被拒绝(self):
-        role = Role.objects.get(code="judge")
-        permission = Permission.objects.get(code="export.data")
-        role.permissions.add(permission)
-        role.permissions.remove(permission)
-        self.client.credentials(HTTP_AUTHORIZATION=bearer(self.judge))
-        self.assertEnvelope(self.export(), 403)
-
-    def test_导出地址只提供GET(self):
-        for method in ("post", "delete"):
-            with self.subTest(method=method):
-                response = getattr(self.client, method)(EXPORT_URL, {"event_id": self.meet.pk})
-                self.assertEnvelope(response, 405)

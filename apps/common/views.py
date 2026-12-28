@@ -36,3 +36,29 @@ class PublicAPIView(BaseAPIView):
         """DRF 只在拿得到认证头时才保留 401，否则改成 403。
         登录失败要按方案返回 401，所以这里直接给出认证头。"""
         return 'Bearer realm="api"'
+
+
+class PublicActionsMixin:
+    """视图集里既有公开动作、又有需要登录的动作时混入：PUBLIC_ACTIONS 里的动作不要求登录。
+
+    取认证类发生在 initialize_request 里，早于 view.action 的赋值，所以这里从路由表按请求方法
+    查出当前动作，不能用 self.action。公开的动作默认不解析 Token；optional_authentication 为真时
+    照常解析（配合可选认证类），带着 Token 的请求会被识别出用户，没带则按未登录处理。
+    """
+
+    PUBLIC_ACTIONS = ()
+    optional_authentication = False
+
+    def request_action(self):
+        """当前请求对应的动作名"""
+        return self.action_map.get(self.request.method.lower())
+
+    def get_authenticators(self):
+        if self.request_action() in self.PUBLIC_ACTIONS and not self.optional_authentication:
+            return []
+        return super().get_authenticators()
+
+    def get_permissions(self):
+        if self.request_action() in self.PUBLIC_ACTIONS:
+            return [AllowAny()]
+        return super().get_permissions()

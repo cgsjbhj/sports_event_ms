@@ -50,6 +50,19 @@ const router = createRouter({
           component: () => import('@/views/portal/registration_view.vue'),
           meta: { permission: PERMISSION.REGISTRATION_SUBMIT, title: '在线报名' },
         },
+        {
+          path: 'schedules/my',
+          name: 'my-schedule',
+          component: () => import('@/views/portal/my_schedule_view.vue'),
+          meta: { permission: PERMISSION.SCHEDULE_QUERY_MINE, title: '我的赛程' },
+        },
+        {
+          // 观众也能查已发布的成绩；登录的运动员另看自己的成绩与名次
+          path: 'results',
+          name: 'results-query',
+          component: () => import('@/views/portal/results_query_view.vue'),
+          meta: { public: true, title: '成绩查询' },
+        },
       ],
     },
     {
@@ -67,6 +80,13 @@ const router = createRouter({
           name: 'judge-console',
           component: () => import('@/views/console/judge_console_view.vue'),
           meta: { roles: ['judge'], title: '裁判工作台' },
+        },
+        {
+          // 从裁判工作台的执裁赛程进入；地址里的 id 是赛程编号
+          path: 'judge/results/:id',
+          name: 'score-entry',
+          component: () => import('@/views/console/score_entry_view.vue'),
+          meta: { permission: PERMISSION.RESULT_ENTER, title: '成绩录入' },
         },
         {
           path: 'users',
@@ -91,6 +111,18 @@ const router = createRouter({
           name: 'registration-review',
           component: () => import('@/views/console/registration_review_view.vue'),
           meta: { permission: PERMISSION.REGISTRATION_REVIEW, title: '报名审核' },
+        },
+        {
+          path: 'schedules',
+          name: 'schedule-arrange',
+          component: () => import('@/views/console/schedule_arrange_view.vue'),
+          meta: { permission: PERMISSION.SCHEDULE_ARRANGE, title: '赛程编排' },
+        },
+        {
+          path: 'results',
+          name: 'result-manage',
+          component: () => import('@/views/console/result_manage_view.vue'),
+          meta: { permission: PERMISSION.RESULT_PUBLISH, title: '成绩管理' },
         },
       ],
     },

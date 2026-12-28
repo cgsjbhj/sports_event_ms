@@ -1,5 +1,7 @@
 """F-07 赛事浏览：GET /events、GET /events/{id}，公开接口，不需要登录。"""
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
 from apps.accounts.tests.helpers import EnvelopeAssertions, make_athlete
@@ -213,6 +215,24 @@ class EventDetailTest(APITestCase, EnvelopeAssertions):
             [item["id"] for item in items], [self.sprint.pk, self.long_jump.pk, self.relay.pk]
         )
         self.assertTrue(all(item["event"] == self.event.pk for item in items))
+
+    def test_详情的比赛项目查询带排序(self):
+        """比赛项目的查询带聚合注解，模型的默认排序因此不再生效（Django 5.2 实测），须显式排序。
+
+        数据库沿 event_id 索引返回的恰好是主键顺序，只比对返回顺序分辨不出来，所以直接断言 SQL。
+        """
+        with CaptureQueriesContext(connection) as captured:
+            self.get_detail()
+        # 只看比赛项目列表那一条；赛事统计的查询也关联了比赛项目表
+        grouped = [
+            query["sql"]
+            for query in captured.captured_queries
+            if "FROM `sports_event_item`" in query["sql"] and "GROUP BY" in query["sql"]
+        ]
+        self.assertEqual(len(grouped), 1)
+        self.assertIn("ORDER BY", grouped[0])
+        ordering = grouped[0][grouped[0].index("ORDER BY") :]
+        self.assertTrue(ordering.startswith("ORDER BY `sports_event_item`.`id`"), grouped[0])
 
     def test_比赛项目含约定的字段(self):
         for item in self.get_detail()["items"]:

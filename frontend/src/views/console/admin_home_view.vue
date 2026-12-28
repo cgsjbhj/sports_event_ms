@@ -25,6 +25,20 @@ const ENTRIES = [
     permission: PERMISSION.REGISTRATION_REVIEW,
     pendingReview: true,
   },
+  {
+    to: '/console/schedules',
+    label: '赛程编排',
+    icon: 'calendar',
+    desc: '编排比赛时间、场地与裁判',
+    permission: PERMISSION.SCHEDULE_ARRANGE,
+  },
+  {
+    to: '/console/results',
+    label: '成绩管理',
+    icon: 'timer',
+    desc: '确认发布成绩，导出成绩表',
+    permission: PERMISSION.RESULT_PUBLISH,
+  },
   { to: '/console/users', label: '用户管理', icon: 'shield', desc: '维护账号并分配角色', permission: PERMISSION.USER_MANAGE },
   { to: '/console/roles', label: '角色权限', icon: 'lock', desc: '为裁判、运动员配置可用功能', permission: PERMISSION.ROLE_MANAGE },
 ]

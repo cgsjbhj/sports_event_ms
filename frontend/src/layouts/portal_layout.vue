@@ -1,6 +1,7 @@
 <script setup>
 // 门户外壳（运动员 / 观众，前台橙白，顶部横向导航；原型 shell.css 的 .app-portal）。
-// 菜单只列已实现的页面：我的赛程、成绩查询随后续阶段补充。带权限要求的入口（在线报名）只给有该权限的登录用户。
+// 菜单按原型的顺序排列。带权限要求的入口（在线报名、我的赛程）只给有该权限的登录用户；
+// 成绩查询与赛事中心对观众开放。
 import { RouterLink, RouterView } from 'vue-router'
 
 import Icon from '@/components/base_icon.vue'
@@ -24,9 +25,11 @@ const auth = useAuthStore()
       </RouterLink>
       <nav class="pmenu" aria-label="门户导航">
         <RouterLink to="/" exact-active-class="on">首页</RouterLink>
-        <!-- 这两个页面用查询串记住所选赛事，所以用 active-class：查询串不同时仍算选中 -->
+        <!-- 这几个页面用查询串记住所选赛事，所以用 active-class：查询串不同时仍算选中 -->
         <RouterLink :to="{ name: 'event-center' }" active-class="on">赛事中心</RouterLink>
         <RouterLink v-if="auth.hasPermission(PERMISSION.REGISTRATION_SUBMIT)" :to="{ name: 'registration' }" active-class="on">在线报名</RouterLink>
+        <RouterLink v-if="auth.hasPermission(PERMISSION.SCHEDULE_QUERY_MINE)" :to="{ name: 'my-schedule' }" active-class="on">我的赛程</RouterLink>
+        <RouterLink :to="{ name: 'results-query' }" active-class="on">成绩查询</RouterLink>
       </nav>
       <div class="pnav-actions">
         <template v-if="auth.isAuthenticated">

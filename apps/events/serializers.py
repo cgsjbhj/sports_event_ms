@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.common.serializers import NotBlankField
 from apps.events.models import Event, EventItem
 from apps.registrations.models import Registration
+from apps.schedules.services import ScheduleService
 
 # 赛事简介与竞赛规则的最多字数
 TEXT_MAX_LENGTH = 2000
@@ -62,8 +63,14 @@ class EventDetailSerializer(EventSerializer):
         fields = EventSerializer.Meta.fields + ["created_at", "items", "entry_limit"]
 
     def get_items(self, obj):
-        return EventItemSerializer(
-            EventItem.objects.with_registered().filter(event=obj), many=True
+        items = list(EventItem.objects.with_registered().filter(event=obj))
+        if not self.context.get("with_progress"):
+            return EventItemSerializer(items, many=True).data
+        # 后台「待编排项目」队列用的：编排进度一场赛事只算一次，各项目从 context 里取自己那一份
+        return EventItemProgressSerializer(
+            items,
+            many=True,
+            context={**self.context, "progress": ScheduleService.progress_of(items)},
         ).data
 
     def get_entry_limit(self, obj):
@@ -103,6 +110,21 @@ class EventItemSerializer(serializers.ModelSerializer):
 
     def get_is_full(self, obj):
         return obj.is_full()
+
+
+class EventItemProgressSerializer(EventItemSerializer):
+    """带编排进度的比赛项目，后台「待编排项目」队列用（F-12）。
+
+    只在 GET /events/{id}?with_progress=1 时出现；进度由调用方一次算好，经 context 传进来。
+    """
+
+    progress = serializers.SerializerMethodField()
+
+    class Meta(EventItemSerializer.Meta):
+        fields = EventItemSerializer.Meta.fields + ["progress"]
+
+    def get_progress(self, obj):
+        return self.context["progress"][obj.pk]
 
 
 class EventFilterSerializer(serializers.Serializer):

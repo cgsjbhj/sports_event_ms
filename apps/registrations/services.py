@@ -10,13 +10,15 @@
 不取命名锁，彼此之间不会互相等待。
 """
 
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.common.exceptions import BusinessError
+from apps.common.locks import named_lock
+from apps.common.numbering import daily_prefix, next_numbers
 from apps.events.models import Event, EventItem
 from apps.registrations.models import Registration
 
@@ -36,29 +38,19 @@ class RegistrationService:
         所以下一个取号的请求一定能看到这次写入的报名编号。
         """
         now = now or timezone.now()
-        lock = f"{cls.REG_NO_PREFIX}:reg_no:{timezone.localdate(now):%Y%m%d}"
-        cls._acquire_lock(lock)
-        try:
+        day = timezone.localdate(now)
+        with named_lock(
+            f"{cls.REG_NO_PREFIX}:reg_no:{day:%Y%m%d}",
+            cls.REG_NO_LOCK_TIMEOUT,
+            # 等锁超时不是业务冲突，用 503（服务暂时不可用）与 409 区分开
+            on_timeout=BusinessError(
+                "当前提交报名的人数较多，请稍后重试", code=503, status_code=503
+            ),
+        ):
             with transaction.atomic():
-                return cls._submit_locked(user, item_ids, unit, now)
-        finally:
-            cls._release_lock(lock)
-
-    @staticmethod
-    def _acquire_lock(name):
-        """取一把 MySQL 的命名锁。它不属于事务，须在同一个连接上用 RELEASE_LOCK 释放"""
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT GET_LOCK(%s, %s)", [name, RegistrationService.REG_NO_LOCK_TIMEOUT]
-            )
-            if cursor.fetchone()[0] != 1:
-                # 等锁超时不是业务冲突，用 503（服务暂时不可用）与 409 区分开
-                raise BusinessError("当前提交报名的人数较多，请稍后重试", code=503, status_code=503)
-
-    @staticmethod
-    def _release_lock(name):
-        with connection.cursor() as cursor:
-            cursor.execute("DO RELEASE_LOCK(%s)", [name])
+                return cls._submit_locked(
+                    user, item_ids, unit, now, daily_prefix(cls.REG_NO_PREFIX, day)
+                )
 
     @staticmethod
     def review(actor, registration_id, approved, remark):
@@ -89,7 +81,7 @@ class RegistrationService:
             )
 
     @staticmethod
-    def _submit_locked(user, item_ids, unit, now):
+    def _submit_locked(user, item_ids, unit, now, prefix):
         """在事务里执行一次提交。前两条语句都是加锁读：加锁读的是已提交的最新数据，
         之后读到的报名数不会落在等锁之前的历史快照上。"""
         items = {
@@ -140,30 +132,17 @@ class RegistrationService:
             held_count += 1
             held_item_ids.add(pk)
 
-        prefix = f"{RegistrationService.REG_NO_PREFIX}{timezone.localdate(now):%Y%m%d}"
-        sequence = RegistrationService._last_sequence(prefix)
-        created = []
-        for pk in item_ids:
-            sequence += 1
-            created.append(
-                Registration.objects.create(
-                    reg_no=f"{prefix}{sequence:0{RegistrationService.REG_NO_SEQUENCE_DIGITS}d}",
-                    item=items[pk],
-                    user=user,
-                    unit=unit,
-                )
-            )
-        return created
-
-    @staticmethod
-    def _last_sequence(prefix):
-        """当天已经用到的最大流水号；当天还没有报名时为 0"""
-        taken = Registration.objects.filter(reg_no__startswith=prefix).values_list(
-            "reg_no", flat=True
+        numbers = next_numbers(
+            Registration.objects,
+            "reg_no",
+            prefix,
+            len(item_ids),
+            RegistrationService.REG_NO_SEQUENCE_DIGITS,
         )
-        return max(
-            (int(no[len(prefix) :]) for no in taken if no[len(prefix) :].isdigit()), default=0
-        )
+        return [
+            Registration.objects.create(reg_no=reg_no, item=items[pk], user=user, unit=unit)
+            for pk, reg_no in zip(item_ids, numbers, strict=True)
+        ]
 
     @staticmethod
     def _reject(item, reason):

@@ -28,3 +28,20 @@ class UserJWTAuthentication(JWTAuthentication):
         if not user.is_active:
             raise AuthenticationFailed("账号已被禁用，请联系管理员", code="user_disabled")
         return user
+
+
+class OptionalJWTAuthentication(UserJWTAuthentication):
+    """可选认证：带着有效的 Token 就识别出用户，否则按未登录处理。
+
+    用于公开接口对登录用户多给一些数据的场合（如管理员在同一个赛程列表里看未发布的赛程）。
+    Token 缺失、过期或不合法都不报错：公开接口不该因为访客留着一份过期的 Token 就打不开。
+    需要登录的动作由权限类把未登录的请求拦成 401。
+    """
+
+    def authenticate(self, request):
+        if not request.headers.get("Authorization"):
+            return None
+        try:
+            return super().authenticate(request)
+        except AuthenticationFailed:
+            return None
